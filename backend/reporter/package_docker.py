@@ -29,12 +29,13 @@ def package_lambda():
     reporter_dir = Path(__file__).parent.absolute()
     backend_dir = reporter_dir.parent
 
-    # Create a temporary directory for packaging
-    with tempfile.TemporaryDirectory() as temp_dir:
-        temp_path = Path(temp_dir)
-        package_dir = temp_path / "package"
-        package_dir.mkdir()
+    # Create a temporary directory for packaging (manual cleanup to handle Docker permissions)
+    temp_dir = tempfile.mkdtemp()
+    temp_path = Path(temp_dir)
+    package_dir = temp_path / "package"
+    package_dir.mkdir()
 
+    try:
         print("Creating Lambda package using Docker...")
 
         # Export exact requirements from uv.lock (excluding the editable database package)
@@ -98,6 +99,13 @@ def package_lambda():
         print(f"Package created: {zip_path} ({size_mb:.1f} MB)")
 
         return zip_path
+    finally:
+        # Clean up temp directory - ignore permission errors from Docker-created files
+        try:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        except Exception as e:
+            # Docker may create files as root, so cleanup might fail - that's okay
+            print(f"Note: Could not fully clean up temp directory (this is harmless): {e}")
 
 
 def deploy_lambda(zip_path):
